@@ -1,0 +1,9 @@
+{
+  "name": "docs2docs",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Глобальные инструменты работы с документами: Markdown → DOCX и проверка docx. Ставятся командой install.sh, работают из любого проекта.",
+  "dependencies": {
+    "docx": "9.7.1"
+  }
+}

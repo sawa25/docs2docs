@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Лаунчер md2docx: Markdown → DOCX из ЛЮБОГО каталога (симлинк ~/.local/bin/md2docx → сюда).
+# Пути input/output — относительно ТЕКУЩЕГО каталога вызывающего (проекта), пакет docx
+# берётся из node_modules репозитория docs2docs, а не из проекта.
+#
+#   md2docx file.md             # -> file.docx рядом
+#   md2docx file.md out.docx    # своё имя результата
+#   md2docx a.md b.md           # пакетно: a.docx, b.docx (все аргументы *.md)
+#   md2docx --file.md           # ведущие "--" игнорируются (== file.md)
+set -euo pipefail
+
+ROOT="$(dirname "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")")"
+JS="$ROOT/src/md2docx.js"
+
+if [[ ! -d "$ROOT/node_modules/docx" ]]; then
+    echo "md2docx: не установлена зависимость docx. Выполните: bash $ROOT/install.sh" >&2
+    exit 3
+fi
+
+# убрать ведущие "--": --file.md == file.md
+args=()
+for a in "$@"; do
+    args+=("${a#--}")
+done
+
+case "${#args[@]}" in
+    0) exec node "$JS" ;;                       # печатает Usage
+    1) exec node "$JS" "${args[0]}" ;;
+    *)
+        # все аргументы *.md -> конвертируем по одному; иначе это пара "in out"
+        all_md=1
+        for a in "${args[@]}"; do
+            [[ "${a,,}" == *.md ]] || { all_md=0; break; }
+        done
+        if (( all_md )); then
+            rc=0
+            for a in "${args[@]}"; do
+                node "$JS" "$a" || rc=1
+            done
+            exit "$rc"
+        else
+            exec node "$JS" "${args[@]}"
+        fi
+        ;;
+esac

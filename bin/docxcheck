@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+"""Структурная проверка .docx без Word/LibreOffice (только стандартная библиотека).
+
+Использование:
+    docxcheck doc.docx
+    docxcheck doc.docx --probe "ключевая фраза 1" --probe "ключевая фраза 2"
+
+Что проверяет:
+  1) docx открывается как zip и содержит word/document.xml (иначе сборка битая);
+  2) сколько раз применён каждый цвет (синий 0070C0 / красный C00000 / ...);
+  3) артефакты разметки, протёкшие в текст: `###`, `==`, `!!` (не должно быть);
+  4) наличие каждой --probe фразы в тексте документа;
+  5) заголовки верхнего уровня (по кеглю >= 13 pt + полужирный: конвертер не пишет pStyle).
+
+Код возврата: 0 — всё хорошо; 1 — не найдена probe-фраза или есть артефакты разметки;
+2 — файл не открылся / не docx.
+"""
+import argparse
+import html
+import re
+import sys
+import zipfile
+from collections import Counter
+
+
+def load_xml(path):
+    try:
+        with zipfile.ZipFile(path) as z:
+            return z.read("word/document.xml").decode("utf-8")
+    except (zipfile.BadZipFile, KeyError, FileNotFoundError, OSError) as e:
+        print(f"ОШИБКА: не удалось прочитать word/document.xml из {path}: {e}", file=sys.stderr)
+        sys.exit(2)
+
+
+def plain_text(xml):
+    # конец абзаца -> перевод строки, чтобы фразы не склеивались между абзацами
+    xml = re.sub(r"</w:p>", "\n", xml)
+    xml = re.sub(r"<w:tab/>", "\t", xml)
+    return html.unescape(re.sub(r"<[^>]+>", "", xml))
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Структурная проверка .docx (без Word/LibreOffice)")
+    ap.add_argument("docx", help="проверяемый файл .docx")
+    ap.add_argument("--probe", action="append", default=[], metavar="ФРАЗА",
+                    help="фраза, которая обязана присутствовать в тексте (можно несколько раз)")
+    args = ap.parse_args()
+
+    xml = load_xml(args.docx)
+    text = plain_text(xml)
+    problems = []
+
+    print(f"Файл: {args.docx}")
+    print(f"XML длина: {len(xml)} | текст: {len(text)} симв. | абзацев: {xml.count('</w:p>')}"
+          f" | таблиц: {xml.count('<w:tbl>')}")
+
+    colors = Counter(re.findall(r'<w:color w:val="([0-9A-Fa-f]{6})"/>', xml))
+    print("Цвета (w:color):", dict(colors) if colors else "нет")
+
+    leaks = {mark: text.count(mark) for mark in ("###", "==", "!!")}
+    print("Артефакты в тексте:", " | ".join(f"{m}: {n}" for m, n in leaks.items()))
+    for mark, n in leaks.items():
+        if n:
+            problems.append(f"в тексте {n} шт. «{mark}» — незакрытая/неподдержанная разметка "
+                            f"(если это легитимный текст — игнорировать)")
+
+    for probe in args.probe:
+        ok = probe in text
+        print(("OK  " if ok else "НЕТ ") + probe)
+        if not ok:
+            problems.append(f"не найдена фраза: {probe}")
+
+    print("Заголовки верхнего уровня:")
+    found = 0
+    for p in re.findall(r"<w:p\b.*?</w:p>", xml, re.S):
+        t = html.unescape(re.sub(r"<[^>]+>", "", p)).strip()
+        sz = re.search(r'<w:sz w:val="(\d+)"/>', p)
+        if t and sz and int(sz.group(1)) >= 26 and "<w:b/>" in p:
+            print("  " + t[:70])
+            found += 1
+    if not found:
+        print("  (нет)")
+
+    if problems:
+        print("\nПРОБЛЕМЫ:")
+        for pr in problems:
+            print(" -", pr)
+        sys.exit(1)
+    print("\nИТОГО: OK")
+
+
+if __name__ == "__main__":
+    main()
