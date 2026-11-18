@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# md -> PDF (GFM + mermaid, headless Chrome). Лаунчер: находит node (PATH/nvm)
+# и запускает src/md2pdf.js из docs2docs (сам — симлинк, ищем реальное место).
+#
+#   md2pdf file.md              # -> file.pdf рядом
+#   md2pdf --file.md            # то же самое (-- игнорируется)
+#   md2pdf a.md b.md            # несколько
+#   md2pdf                      # все *.md в текущей папке
+#
+# Другой Chrome: CHROME_BIN=/path/to/chrome md2pdf file.md
+set -euo pipefail
+
+# Реальный каталог docs2docs (launcher может быть симлинком из ~/.local/bin)
+D2D="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+BACKEND="$D2D/src/md2pdf.js"
+
+if [ ! -f "$BACKEND" ]; then
+    echo "md2pdf: не найден $BACKEND" >&2
+    echo "  docs2docs сломан/неполон — проверьте установку (install.sh)" >&2
+    exit 2
+fi
+
+# node: из PATH, иначе новейший из nvm (неинтерактивные сессии/systemd PATH его не видят)
+if ! command -v node >/dev/null 2>&1; then
+    for d in "$HOME/.nvm/versions/node"/*/bin; do
+        [ -x "$d/node" ] && PATH="$d:$PATH" && break
+    done
+fi
+if ! command -v node >/dev/null 2>&1; then
+    echo "md2pdf: node не найден (PATH и ~/.nvm/versions/node/*/bin)" >&2
+    exit 2
+fi
+
+args=()
+for a in "$@"; do
+    a="${a#--}"          # допускаем --file.md наравне с file.md
+    args+=("$a")
+done
+
+exec node "$BACKEND" "${args[@]}"

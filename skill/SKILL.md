@@ -1,6 +1,6 @@
 ---
 name: docs2docs
-description: Глобальные инструменты работы с документами из ЛЮБОГО проекта на машине, команды без привязки к папке проекта - `md2docx` (Markdown → оформленный DOCX, цветовая разметка ==синий== и !!красный!!, настоящие таблицы Word, А4, Times New Roman), `docxcheck` (структурная проверка docx без Word/LibreOffice), `pdftotext`/`pdfimages` (PDF → текст) и `pdf2docx` (PDF → DOCX как в оригинале); плюс методика ведения ТЗ с переносом из исходников. Использовать, когда пользователь просит собрать, сконвертировать или проверить .docx/.pdf, оформить ТЗ или другой документ в Word, перенести текст из PDF, сделать копию PDF в docx.
+description: Глобальные инструменты работы с документами из ЛЮБОГО проекта на машине, команды без привязки к папке проекта - `md2docx` (Markdown → оформленный DOCX, цветовая разметка ==синий== и !!красный!!, настоящие таблицы Word, А4, Times New Roman), `md2pdf` (Markdown → PDF через headless Chrome: GFM-таблицы, код-блоки, mermaid-диаграммы; локальный vendor/mermaid без CDN), `docxcheck` (структурная проверка docx без Word/LibreOffice), `pdftotext`/`pdfimages` (PDF → текст) и `pdf2docx` (PDF → DOCX как в оригинале); плюс методика ведения ТЗ с переносом из исходников. Использовать, когда пользователь просит собрать, сконвертировать или проверить .docx/.pdf, оформить ТЗ или другой документ в Word или PDF, перенести текст из PDF, сделать копию PDF в docx.
 ---
 
 # docs2docs: работа с документами из любого проекта
@@ -13,10 +13,10 @@ description: Глобальные инструменты работы с док�
 
 ## 0. Старт за 30 секунд
 
-Проверить, что инструменты на месте (должны найтись все пять):
+Проверить, что инструменты на месте (должны найтись все шесть):
 
 ```bash
-command -v md2docx docxcheck pdftotext pdfimages pdf2docx
+command -v md2docx md2pdf docxcheck pdftotext pdfimages pdf2docx
 ```
 
 Если чего-то нет — `bash /home/sawa/GitHub/docs2docs/install.sh` (идемпотентно; `--check` только показывает состояние).
@@ -27,6 +27,7 @@ command -v md2docx docxcheck pdftotext pdfimages pdf2docx
 md2docx doc.md                                  # → doc.docx рядом с исходником
 md2docx doc.md out/doc.docx                     # или с явным именем
 md2docx a.md b.md c.md                          # пакетно: a.docx, b.docx, c.docx (все аргументы *.md)
+md2pdf doc.md                                   # → doc.pdf рядом (GFM + mermaid, headless Chrome)
 docxcheck doc.docx --probe "ключевая фраза"     # структурная самопроверка (раздел 5)
 ```
 
@@ -39,6 +40,7 @@ docxcheck doc.docx --probe "ключевая фраза"     # структур�
 | Команда | Что делает | Откуда |
 |---|---|---|
 | `md2docx in.md [out.docx]` | Markdown (ограниченное подмножество, раздел 2) → оформленный `.docx` | `$D2D/src/md2docx.js`, пакет `docx` 9.7.1 в `$D2D/node_modules` |
+| `md2pdf in.md [in2.md ...]` | Markdown (GFM-таблицы, код-блоки, mermaid) → `.pdf`, A4, через headless Chrome | `$D2D/src/md2pdf.js` (markdown-it + puppeteer-core), Chrome из `CHROME_BIN` или системных путей; mermaid — локальный `$D2D/vendor/mermaid.min.js`, без CDN |
 | `docxcheck f.docx [--probe ФРАЗА]...` | структурная проверка собранного docx (раздел 5) | `$D2D/bin/docxcheck`, python3, только stdlib |
 | `pdftotext -layout f.pdf out.txt` | PDF → текст | poppler-utils (`/usr/bin`) |
 | `pdfimages -list f.pdf` | есть ли в PDF встроенные картинки | poppler-utils |
@@ -130,7 +132,7 @@ pdf2docx convert src.pdf out.docx        # проверено 17.11.2026: 4 ст
 
 ## 7. Быстрый чек-лист агента
 
-- [ ] Инструменты вызываю по имени (`md2docx`, `docxcheck`), не из папки проекта; ничего не копирую в проект
+- [ ] Инструменты вызываю по имени (`md2docx`, `md2pdf`, `docxcheck`), не из папки проекта; ничего не копирую в проект
 - [ ] Правлю `.md`, не `.docx`
 - [ ] Сборка: `md2docx file.md`
 - [ ] `###`/`####` — поддерживаются (с 17.11.2026); старые копии docx пересобрать
@@ -145,11 +147,14 @@ pdf2docx convert src.pdf out.docx        # проверено 17.11.2026: 4 ст
 ```
 $D2D = /home/sawa/GitHub/docs2docs
 ├── bin/md2docx       лаунчер → node src/md2docx.js (симлинк в ~/.local/bin)
+├── bin/md2pdf        лаунчер → node src/md2pdf.js; сам находит node в nvm и Chrome (симлинк в ~/.local/bin)
 ├── bin/docxcheck     структурная проверка docx (симлинк в ~/.local/bin)
-├── src/md2docx.js    сам конвертер
+├── src/md2docx.js    конвертер md → docx
+├── src/md2pdf.js     конвертер md → pdf (markdown-it + puppeteer-core → headless Chrome)
+├── vendor/mermaid.min.js  локальный mermaid для диаграмм (CDN не нужен)
 ├── skill/SKILL.md    ЭТА инструкция (симлинки в ~/.cursor/skills и ~/.claude/skills)
-├── install.sh        установка/починка симлинков и зависимости (--check: только состояние)
-└── package.json      единственная зависимость: docx 9.7.1
+├── install.sh        установка/починка симлинков и зависимостей (--check: только состояние)
+└── package.json      зависимости: docx 9.7.1, markdown-it 14.3.0, puppeteer-core 24.43.1
 ```
 
 ## 9. Доработка инструмента
@@ -157,5 +162,5 @@ $D2D = /home/sawa/GitHub/docs2docs
 Баг или недостающая возможность конвертера правятся **в одном месте** — `$D2D/src/md2docx.js` (для всех проектов сразу), а не в копиях по проектам. После правки: прогнать на пробном `.md` с таблицей, цветами и заголовками `###`, затем `docxcheck`; добавить строку в историю ниже и обновить раздел 2 этой инструкции.
 
 **История:**
-- 17.11.2026 — инструмент вынесен из `rt-expo/totalmap` в глобальный `docs2docs`; добавлены лаунчер `md2docx` (сохранены пакетный режим и игнорирование `--` из прежней обёртки в `~/.local/bin`), `docxcheck` (бывший python-сниппет), `install.sh`, этот скилл. В том же дне добавлена поддержка `###`/`####`.
+- 18.11.2026 — в docs2docs перенесён `md2pdf` (md → PDF, бывший `rt-expo/totalmap/build.js`): лаунчер (сам находит node в nvm — важно для systemd-таймеров и неинтерактивных сессий), автопоиск Chrome, локальный `vendor/mermaid.min.js` вместо CDN. Попутно исправлен унаследованный баг: сброс флагов ожидания mermaid после их установки отдавал PDF без диаграмм после 40 с ожидания; теперь сброс идёт до тега mermaid, диаграмма рендерится за <1 с. Обновлены install.sh (3 зависимости, проверка Chrome) и скилл.- 17.11.2026 — инструмент вынесен из `rt-expo/totalmap` в глобальный `docs2docs`; добавлены лаунчер `md2docx` (сохранены пакетный режим и игнорирование `--` из прежней обёртки в `~/.local/bin`), `docxcheck` (бывший python-сниппет), `install.sh`, этот скилл. В том же дне добавлена поддержка `###`/`####`.
 - 17.11.2026 — исправлен дефект конвертера: красный фрагмент `!!…!!` внутри ячейки таблицы (в шапке и в данных) не распознавался и оставался буквальным (в двух регулярках пропущен `?`). Выявлен `docxcheck` на первом же прогоне; регрессия на 37 реальных `.md` — 36 побайтно идентичны, 1 отличие — пример `!!текст!!` в таблице старого брифа (ожидаемо).
