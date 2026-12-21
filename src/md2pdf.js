@@ -39,11 +39,12 @@ const CSS = `
   th { background:#f6f8fa; font-weight:600; }
   blockquote { border-left:4px solid #d0d7de; padding:0 14px; color:#57606a; margin:1em 0; }
   hr { border:none; border-top:2px solid #d0d7de; margin:1.6em 0; }
+  img { max-width:100%; max-height:240mm; height:auto; border-radius:6px; margin:.8em 0; }
   .mermaid { text-align:center; margin:1.2em 0; page-break-inside:avoid; }
   .mermaid svg { max-width:100%; height:auto; }
 `;
 
-function toHtml(mdText) {
+function toHtml(mdText, srcDir) {
   const md = new MarkdownIt({ html: true, linkify: true, breaks: false });
   const defaultFence = md.renderer.rules.fence.bind(md.renderer.rules);
   // ```mermaid fenced blocks → <div class="mermaid">…</div> for mermaid.js to render.
@@ -75,8 +76,12 @@ function toHtml(mdText) {
   }
   // Сброс флагов — ДО тега mermaid (см. комментарий в инлайн-скрипте).
   const resetTag = `<script>window.__mmdReady=false;window.__mmdFailed=false;</script>`;
+  // <base> + tmp-файл рядом с исходником: относительные пути картинок
+  // разрешаются относительно папки markdown-файла, а не os.tmpdir().
+  const baseTag = srcDir ? `<base href="file://${srcDir.replace(/([^/])$/, '$1/')}">` : '';
   return `<!doctype html>
 <html lang="ru"><head><meta charset="utf-8">
+${baseTag}
 <style>${CSS}</style>
 ${resetTag}
 ${mermaidTag}
@@ -112,8 +117,9 @@ ${body}
 
 async function convert(browser, inFile) {
   const outFile = inFile.replace(/\.md$/i, '') + '.pdf';
-  const html = toHtml(fs.readFileSync(inFile, 'utf8'));
-  const tmp = path.join(os.tmpdir(), `md2pdf-${process.pid}.html`);
+  const srcDir = path.dirname(path.resolve(inFile));
+  const html = toHtml(fs.readFileSync(inFile, 'utf8'), srcDir);
+  const tmp = path.join(srcDir, `.md2pdf-${process.pid}.html`);
   fs.writeFileSync(tmp, html);
   try {
     const page = await browser.newPage();

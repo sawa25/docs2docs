@@ -34,29 +34,30 @@ const SZ_H1 = 28;       // 14pt
 const SZ_H2 = 24;       // 12pt
 
 // ---------- inline: ==синий==, !!красный!! и **жирный** ----------
-function parseInline(text, baseColor) {
+function parseInline(text, baseColor, opts) {
   const runs = [];
-  // лексер: поочерёдно выделяем ==...== (синий) и !!...!! (красный); жадность внутри одного маркера допустима
-  const tokenRe = /==([^=]*(?:[^=]*==[^=]*[^=]*)?)==|!!([^!]*(?:[^!]*!![^!]*[^!]*)?)!!/g;
+  // лексер: нежадные пары; несколько фрагментов в одной строке не сливаются
+  const tokenRe = /==([^=]+?)==|!!([^!]+?)!!/g;
   let last = 0, m;
   while ((m = tokenRe.exec(text)) !== null) {
-    if (m.index > last) pushPlain(runs, text.slice(last, m.index), baseColor);
-    if (m[1] !== undefined) pushPlain(runs, m[1], BLUE);
-    else if (m[2] !== undefined) pushPlain(runs, m[2], RED);
+    if (m.index > last) pushPlain(runs, text.slice(last, m.index), baseColor, opts);
+    if (m[1] !== undefined) pushPlain(runs, m[1], BLUE, opts);
+    else if (m[2] !== undefined) pushPlain(runs, m[2], RED, opts);
     last = tokenRe.lastIndex;
   }
-  if (last < text.length) pushPlain(runs, text.slice(last), baseColor);
+  if (last < text.length) pushPlain(runs, text.slice(last), baseColor, opts);
   return runs;
 }
 
-function pushPlain(runs, part, color) {
+function pushPlain(runs, part, color, opts) {
+  const o = opts || {};
   // жирный: **...**
   const boldParts = part.split(/\*\*([^*]+)\*\*/g);
   boldParts.forEach((bp, j) => {
     if (!bp) return;
     runs.push(new TextRun({
-      text: bp, bold: j % 2 === 1, color,
-      font: FONT, size: color !== BLACK ? SZ : undefined,
+      text: bp, bold: j % 2 === 1 || !!o.bold, color,
+      font: FONT, size: o.size || (color !== BLACK ? SZ : undefined),
     }));
   });
 }
@@ -71,15 +72,21 @@ function makeHeading(text, level) {
   const t = text.trim();
   const isBlue = fullWrap(t, '==');
   const isRed = fullWrap(t, '!!');
-  const clean = isBlue ? t.slice(2, -2).trim() : isRed ? t.slice(2, -2).trim() : t;
+  const size = level === 1 ? SZ_H1 : SZ_H2;
+  let children;
+  if (isBlue || isRed) {
+    children = [new TextRun({
+      text: t.slice(2, -2).trim(), bold: true,
+      color: isBlue ? BLUE : RED,
+      font: FONT, size,
+    })];
+  } else {
+    children = parseInline(t, BLACK, { bold: true, size });
+  }
   return new Paragraph({
     alignment: AlignmentType.LEFT,
     spacing: { before: 240, after: 120 },
-    children: [new TextRun({
-      text: clean, bold: true,
-      color: isBlue ? BLUE : isRed ? RED : BLACK,
-      font: FONT, size: level === 1 ? SZ_H1 : SZ_H2,
-    })],
+    children,
   });
 }
 
@@ -128,7 +135,7 @@ function makeTable(rows) {
             if (ri === 0) {
               // пересоздаём с bold — docx TextRun неизменяем, проще заново
               const boldRuns = [];
-              const parts = c.trim().split(/(==[^=]*(?:[^=]*==[^=]*[^=]*)?==|!![^!]*(?:[^!]*!![^!]*[^!]*)?!!)/g);
+              const parts = c.trim().split(/(==[^=]+?==|!![^!]+?!!)/g);
               parts.forEach(part => {
                 if (!part) return;
                 let color = BLACK, txt = part;
@@ -140,7 +147,7 @@ function makeTable(rows) {
             }
             // ячейки данных: уменьшенный кегль — пересборка с size 22
             const dataRuns = [];
-            const parts = c.trim().split(/(==[^=]*(?:[^=]*==[^=]*[^=]*)?==|!![^!]*(?:[^!]*!![^!]*[^!]*)?!!|\*\*[^*]+\*\*)/g);
+            const parts = c.trim().split(/(==[^=]+?==|!![^!]+?!!|\*\*[^*]+\*\*)/g);
             parts.forEach(part => {
               if (!part) return;
               let color = BLACK, txt = part, bold = false;
